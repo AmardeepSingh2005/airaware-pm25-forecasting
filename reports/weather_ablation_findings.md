@@ -1,5 +1,9 @@
 ﻿# Weather Feature Ablation Experiment
 
+## Scope
+
+This is a saved historical weather-only ablation, distinct from the three-feature history-only comparison in [MODEL_EVALUATION.md](../MODEL_EVALUATION.md). It does not evaluate the live Open-Meteo forecast or the recent API weather correlations in the current dashboard. See [README.md](../README.md) for current features.
+
 ## Research question
 
 Does adding weather data improve forecasting performance?

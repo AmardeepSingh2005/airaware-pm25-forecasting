@@ -14,7 +14,8 @@ st.set_page_config(
 )
 
 st.title("🔬 Research Findings")
-st.caption("AirAware | Weather feature ablation experiment")
+st.caption("AirAware | Fixed historical one-hour-ahead research · separate from live forecasts")
+st.info("Explore PM2.5, Weather Analysis and Data Quality use recent API data. This page reports saved historical experiments; live Open-Meteo forecasts and alerts are external model estimates.")
 
 st.subheader("Research question")
 st.markdown(
@@ -22,8 +23,8 @@ st.markdown(
 )
 
 st.write(
-    "We compared two Random Forest models using the same "
-    "chronological training and test split."
+    "We compared two Random Forest models using the same chronological training and test split. "
+    "Both use pollution-history and time features; the second also includes weather features."
 )
 
 if not RESULTS_FILE.exists():
@@ -84,7 +85,7 @@ fig, axes = plt.subplots(1, 2, figsize=(10, 4))
 labels = ["Without weather", "With weather"]
 colors = [without_weather["MAE"], with_weather["MAE"]]
 
-axes[0].bar(labels, colors)
+axes[0].bar(labels, colors, color=["#087f73", "#91c9bf"])
 axes[0].set_title("Mean Absolute Error")
 axes[0].set_ylabel("MAE (µg/m³)")
 
@@ -92,7 +93,7 @@ rmse_values = [
     without_weather["RMSE"],
     with_weather["RMSE"],
 ]
-axes[1].bar(labels, rmse_values)
+axes[1].bar(labels, rmse_values, color=["#087f73", "#91c9bf"])
 axes[1].set_title("Root Mean Squared Error")
 axes[1].set_ylabel("RMSE (µg/m³)")
 
@@ -103,6 +104,7 @@ for ax in axes:
 fig.tight_layout()
 st.pyplot(fig)
 plt.close(fig)
+st.caption("Lower MAE and RMSE are better. These bars describe historical one-hour prediction errors, not live forecast accuracy.")
 
 st.subheader("Interpretation")
 
@@ -122,6 +124,10 @@ else:
         "The two error metrics moved in different directions. "
         "The practical trade-off requires further analysis."
     )
+
+st.subheader("Overall research findings")
+st.write("The original common 304-example comparison found that persistence (MAE 6.467, RMSE 9.352 µg/m³) outperformed the tested ML methods. The separate three-feature PM2.5-history-only Random Forest also outperformed its full-feature counterpart. Neither experiment establishes that weather is universally unhelpful.")
+st.markdown("[Read the complete model evaluation report](https://github.com/AmardeepSingh2005/airaware-pm25-forecasting/blob/main/MODEL_EVALUATION.md)")
 
 st.markdown(
     """

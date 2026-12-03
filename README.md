@@ -4,6 +4,10 @@
 
 [Live dashboard](https://airaware-pm25.streamlit.app) · [Model evaluation](MODEL_EVALUATION.md) · [GitHub repository](https://github.com/AmardeepSingh2005/airaware-pm25-forecasting)
 
+## Current application
+
+**AirAware provides recent measured pollution, modelled weather, external 24-hour forecasts, and separately evaluated one-hour ML research.** Explore PM2.5, Weather Analysis and Data Quality retrieve recent API data rather than displaying fixed October research CSVs. The original datasets and saved experiments remain in the repository for reproducibility.
+
 ## Overview
 
 AirAware is an end-to-end student data science project combining historical and recent measured PM2.5, weather analysis, supervised regression experiments and an interactive dashboard. It retrieves recent hourly sensor observations from OpenAQ and current modelled weather and air-quality forecasts from Open-Meteo. The dashboard uses a consistent teal-and-navy theme, animated pollution indicators, timestamps, chart explanations and in-app forecast alerts.
@@ -101,6 +105,10 @@ Results on the original common 304-example chronological test set:
 
 Additional experiments include consecutive-hour evaluation, rolling-origin evaluation, alternative simple baselines and a hybrid forecasting strategy. Their metrics use different eligible samples and must not be compared as if they use the same test set.
 
+### Separate weather-only ablation
+
+A separate comparison holds pollution-history and time features fixed while adding weather features. The five-feature Random Forest has MAE 8.366 and RMSE 11.999; the ten-feature model has MAE 8.552 and RMSE 12.230 µg/m³. This is distinct from the three-feature history-only comparison above. See [weather ablation findings](reports/weather_ablation_findings.md).
+
 See [MODEL_EVALUATION.md](MODEL_EVALUATION.md) for full methodology, results and limitations. The dashboard reads the documented comparison and saved prediction files; it does not retrain all models during each visit.
 
 ## Recent observations and weather analysis
@@ -166,6 +174,13 @@ python -m streamlit run app/dashboard.py
 ```
 
 Keep the historical CSV files, reports and `MODEL_EVALUATION.md` in their original project locations.
+
+### Troubleshooting live data
+
+- If the app requests an OpenAQ key, add `OPENAQ_API_KEY` to local or Streamlit Cloud secrets (not GitHub).
+- If no valid observations are available, select a longer window and refresh. Sensor reporting, validation and API availability determine the latest usable data; missing hours are not zero pollution.
+- Weather correlation requires matched measured pollution and modelled weather timestamps; constant or insufficient pairs return N/A.
+- If a project folder is moved, recreate its virtual environment before reinstalling dependencies and starting Streamlit.
 
 ## Project structure
 
