@@ -19,7 +19,6 @@ IST = ZoneInfo("Asia/Kolkata")
 LOGGER = logging.getLogger(__name__)
 REPORT_URL = "https://github.com/AmardeepSingh2005/airaware-pm25-forecasting/blob/main/MODEL_EVALUATION.md"
 FILES = {
-    "pollution": ROOT / "data/raw/pm25_new_delhi_recent_90d.csv",
     "predictions": ROOT / "reports/hourly_model_predictions.csv",
     "importance": ROOT / "reports/feature_importance.csv",
 }
@@ -330,26 +329,8 @@ if missing:
     st.info("Confirm the data/ and reports/ folders exist in the project and are committed to GitHub.")
     st.stop()
 
-pollution = pd.read_csv(FILES["pollution"])
 predictions = pd.read_csv(FILES["predictions"])
 importance = pd.read_csv(FILES["importance"])
-
-# Normalize columns used by the dashboard.
-if "datetime_utc" not in pollution or "pm25" not in pollution:
-    st.error("The pollution dataset needs 'datetime_utc' and 'pm25' columns.")
-    st.stop()
-
-pollution["datetime_utc"] = pd.to_datetime(pollution["datetime_utc"], utc=True, errors="coerce")
-pollution["pm25"] = pd.to_numeric(pollution["pm25"], errors="coerce")
-pollution = pollution.dropna(subset=["datetime_utc", "pm25"]).sort_values("datetime_utc").drop_duplicates("datetime_utc")
-if pollution.empty:
-    st.error("No valid PM2.5 observations were found in the saved dataset.")
-    st.stop()
-
-first_time = pollution["datetime_utc"].min()
-last_time = pollution["datetime_utc"].max()
-pollution["datetime_ist"] = pollution["datetime_utc"].dt.tz_convert(IST)
-period_label = f"{first_time.tz_convert(IST):%d %b %Y} – {last_time.tz_convert(IST):%d %b %Y} (IST)"
 
 # Sidebar navigation keeps the existing multipage Research Findings page intact.
 with st.sidebar:
@@ -378,7 +359,7 @@ st.markdown(
     <div class="hero">
       <div class="eyebrow">AIR QUALITY ANALYTICS · NEW DELHI</div>
       <h1>AirAware | Air Quality Intelligence</h1>
-<p>Explore current modelled air quality, historical PM2.5 trends, weather relationships and one-hour-ahead forecasting research for New Delhi.</p>
+<p>Explore current modelled air quality, recent measured PM2.5 trends, weather relationships and one-hour-ahead forecasting research for New Delhi.</p>
       <div class="hero-tags"><span>New Delhi, India</span><span>PM2.5 analytics</span><span>Forecasting research</span></div>
     </div>
     """,
@@ -479,82 +460,57 @@ def render_air_quality_card(status, mean):
 
 with explore_tab:
     st.subheader("Explore PM2.5 — New Delhi")
-    mode = st.radio("Data source", ["Historical Research", "Latest OpenAQ Observations"],
-                    horizontal=True, key="explore_data_mode")
-    if mode == "Historical Research":
-        st.markdown('<div class="section-title">🔎 Explore the pollution history</div>', unsafe_allow_html=True)
-        st.markdown('<div class="muted">Filter the date window to focus on a particular part of the saved dataset.</div>', unsafe_allow_html=True)
-        st.caption(f"Source: OpenAQ · Fixed historical dataset: {period_label}")
-        min_date = pollution["datetime_ist"].min().date()
-        max_date = pollution["datetime_ist"].max().date()
-        date_range = st.date_input("Date range (IST)", value=(min_date, max_date), min_value=min_date, max_value=max_date)
-        filtered = pollution[pollution["datetime_ist"].dt.date.between(*date_range)] if isinstance(date_range, tuple) and len(date_range) == 2 else pollution
-        if filtered.empty:
-            st.warning("No observations fall inside this date range.")
-        else:
-            metrics([
-                ("Readings in range", f"{len(filtered):,}"),
-                ("Median in range", f"{filtered['pm25'].median():.1f} µg/m³"),
-                ("Peak in range", f"{filtered['pm25'].max():.1f} µg/m³"),
-            ])
-            pollution_plot(filtered, "PM2.5 (µg/m³)", "Time (IST)", "%d %b")
-            st.caption("Peaks show higher measured PM2.5 during the selected research period. Blank spaces indicate missing observations, not zero pollution.")
-            export = filtered[["datetime_ist", "pm25"]].rename(columns={"datetime_ist": "Time (IST)", "pm25": "PM2.5 (µg/m³)"})
-            with st.expander("View filtered observations (latest 100)"):
-                st.dataframe(export.tail(100), width="stretch", hide_index=True)
-            csv_download(export, "Download filtered observations (CSV)", "airaware_pm25_history.csv")
+    st.caption(f"Source: OpenAQ API v3 · Sensor {OPENAQ_SENSOR_ID} · Measured hourly averages, not model predictions.")
+    st.info("Recent observations are fetched separately. Your original research dataset and model evaluation remain unchanged.")
+    days = st.selectbox("Observation window", [7, 14, 30, 90], index=0,
+                        format_func=lambda d: f"Last {d} days", key="openaq_days")
+    if st.button("Refresh OpenAQ observations", key="refresh_openaq"):
+        fetch_recent_openaq.clear()
+        latest_openaq_sensor_time.clear()
+    api_key = openaq_api_key()
+    if not api_key:
+        st.warning("OpenAQ API key not configured. Historical model evaluation remains available.")
+        st.caption("Add OPENAQ_API_KEY to .streamlit/secrets.toml or your Streamlit Cloud secrets. Get your key from https://explore.openaq.org/account.")
     else:
-        st.caption(f"Source: OpenAQ API v3 · Sensor {OPENAQ_SENSOR_ID} · Measured hourly averages, not model predictions.")
-        st.info("Recent observations are fetched separately. Your original research dataset and model evaluation remain unchanged.")
-        days = st.selectbox("Observation window", [7, 14, 30, 90], index=0,
-                            format_func=lambda d: f"Last {d} days", key="openaq_days")
-        if st.button("Refresh OpenAQ observations", key="refresh_openaq"):
-            fetch_recent_openaq.clear()
-            latest_openaq_sensor_time.clear()
-        api_key = openaq_api_key()
-        if not api_key:
-            st.warning("OpenAQ API key not configured. Historical Research remains available.")
-            st.caption("Add OPENAQ_API_KEY to .streamlit/secrets.toml or your Streamlit Cloud secrets. Get your key from https://explore.openaq.org/account.")
-        else:
-            try:
-                with st.spinner("Retrieving recent OpenAQ observations..."):
-                    recent_obs, window_start, retrieved, received = fetch_recent_openaq(days, api_key)
-                st.caption(f"Last retrieved: {retrieved_label(recent_obs)} · 15-minute cache · Selected window: {window_start.tz_convert(IST):%d %b %Y %H:%M} to {retrieved.tz_convert(IST):%d %b %Y %H:%M} IST")
-                if recent_obs.empty:
-                    st.warning("No valid hourly PM2.5 observations from this sensor in the selected window. Try a longer window. Missing data is not zero pollution.")
-                    try:
-                        sensor_last = latest_openaq_sensor_time(api_key)
-                        if pd.notna(sensor_last):
-                            st.caption(f"Last measurement reported in sensor metadata: {sensor_last.tz_convert(IST):%d %b %Y, %I:%M %p} IST.")
-                    except (HTTPError, URLError, ValueError, TimeoutError):
-                        st.caption("Sensor metadata is temporarily unavailable.")
-                else:
-                    latest_obs = recent_obs.iloc[-1]
-                    metrics([
-                        ("Latest observed PM2.5", f"{latest_obs['pm25']:.1f} µg/m³"),
-                        ("Mean of available hours", f"{recent_obs['pm25'].mean():.1f} µg/m³"),
-                        ("Peak observed PM2.5", f"{recent_obs['pm25'].max():.1f} µg/m³"),
-                        ("Valid hourly observations", f"{len(recent_obs):,}"),
-                    ])
-                    st.caption(f"Most recent observation (hour ending): {latest_obs['datetime_ist']:%d %b %Y, %I:%M %p} IST · {received - len(recent_obs):,} returned rows excluded by validation or deduplication.")
-                    if retrieved - latest_obs["datetime_utc"] > pd.Timedelta(hours=24):
-                        st.warning("The latest valid observation is older than 24 hours. The provider may be delayed or the sensor may no longer report. This is not a current reading.")
-                    st.markdown("### Recent measured PM2.5 trend")
-                    pollution_plot(recent_obs, "Observed PM2.5 (µg/m³)", "Hour ending (IST)", "%d %b %H:%M", linewidth=1.7, rotate=True)
-                    st.caption("Rising lines show increasing measured PM2.5; peaks identify the highest observed concentrations. Gaps represent unavailable or excluded hours. Flagged, negative, invalid and duplicate values are excluded. One sensor does not represent all of Delhi.")
-                    export = recent_obs[["datetime_ist", "pm25"]].rename(columns={"datetime_ist": "Hour ending (IST)", "pm25": "PM2.5 (µg/m³)"})
-                    with st.expander("View recent observations (latest 100)"):
-                        st.dataframe(export.tail(100).iloc[::-1], width="stretch", hide_index=True)
-                    csv_download(export, "Download recent OpenAQ observations (CSV)", "airaware_openaq_recent.csv", key="download_openaq_recent")
-            except HTTPError as exc:
-                if exc.code in (401, 403):
-                    st.error("OpenAQ rejected the API credentials. Check your API key and account access.")
-                elif exc.code == 429:
-                    st.warning("OpenAQ rate limit reached. Try again later; do not repeatedly refresh.")
-                else:
-                    st.error(f"OpenAQ request failed (HTTP {exc.code}). Historical Research remains available.")
-            except (URLError, TimeoutError, ValueError, OSError):
-                st.error("Recent OpenAQ data could not be retrieved or processed. Try a shorter window or refresh later. Historical Research remains available.")
+        try:
+            with st.spinner("Retrieving recent OpenAQ observations..."):
+                recent_obs, window_start, retrieved, received = fetch_recent_openaq(days, api_key)
+            st.caption(f"Last retrieved: {retrieved_label(recent_obs)} · 15-minute cache · Selected window: {window_start.tz_convert(IST):%d %b %Y %H:%M} to {retrieved.tz_convert(IST):%d %b %Y %H:%M} IST")
+            if recent_obs.empty:
+                st.warning("No valid hourly PM2.5 observations from this sensor in the selected window. Try a longer window. Missing data is not zero pollution.")
+                try:
+                    sensor_last = latest_openaq_sensor_time(api_key)
+                    if pd.notna(sensor_last):
+                        st.caption(f"Last measurement reported in sensor metadata: {sensor_last.tz_convert(IST):%d %b %Y, %I:%M %p} IST.")
+                except (HTTPError, URLError, ValueError, TimeoutError):
+                    st.caption("Sensor metadata is temporarily unavailable.")
+            else:
+                latest_obs = recent_obs.iloc[-1]
+                metrics([
+                    ("Latest observed PM2.5", f"{latest_obs['pm25']:.1f} µg/m³"),
+                    ("Mean of available hours", f"{recent_obs['pm25'].mean():.1f} µg/m³"),
+                    ("Peak observed PM2.5", f"{recent_obs['pm25'].max():.1f} µg/m³"),
+                    ("Valid hourly observations", f"{len(recent_obs):,}"),
+                ])
+                st.caption(f"Most recent observation (hour ending): {latest_obs['datetime_ist']:%d %b %Y, %I:%M %p} IST · {received - len(recent_obs):,} returned rows excluded by validation or deduplication.")
+                if retrieved - latest_obs["datetime_utc"] > pd.Timedelta(hours=24):
+                    st.warning("The latest valid observation is older than 24 hours. The provider may be delayed or the sensor may no longer report. This is not a current reading.")
+                st.markdown("### Recent measured PM2.5 trend")
+                pollution_plot(recent_obs, "Observed PM2.5 (µg/m³)", "Hour ending (IST)", "%d %b %H:%M", linewidth=1.7, rotate=True)
+                st.caption("Rising lines show increasing measured PM2.5; peaks identify the highest observed concentrations. Gaps represent unavailable or excluded hours. Flagged, negative, invalid and duplicate values are excluded. One sensor does not represent all of Delhi.")
+                export = recent_obs[["datetime_ist", "pm25"]].rename(columns={"datetime_ist": "Hour ending (IST)", "pm25": "PM2.5 (µg/m³)"})
+                with st.expander("View recent observations (latest 100)"):
+                    st.dataframe(export.tail(100).iloc[::-1], width="stretch", hide_index=True)
+                csv_download(export, "Download recent OpenAQ observations (CSV)", "airaware_openaq_recent.csv", key="download_openaq_recent")
+        except HTTPError as exc:
+            if exc.code in (401, 403):
+                st.error("OpenAQ rejected the API credentials. Check your API key and account access.")
+            elif exc.code == 429:
+                st.warning("OpenAQ rate limit reached. Try again later; do not repeatedly refresh.")
+            else:
+                st.error(f"OpenAQ request failed (HTTP {exc.code}). Historical model evaluation remains available.")
+        except (URLError, TimeoutError, ValueError, OSError):
+            st.error("Recent OpenAQ data could not be retrieved or processed. Try a shorter window or refresh later. Historical model evaluation remains available.")
 
 WEATHER_CORRELATION_LABELS = {
     "Temperature (°C)": ("temperature_2m", "#c66d1c"),
@@ -627,7 +583,7 @@ def render_recent_weather_analysis():
         latest_openaq_sensor_time.clear()
     key = openaq_api_key()
     if not key:
-        st.warning("Add OPENAQ_API_KEY to Streamlit secrets to enable recent correlations. Saved pollution observations remain available in Explore PM2.5.")
+        st.warning("Add OPENAQ_API_KEY to Streamlit secrets to enable recent correlations. Historical model evaluation remains available.")
         return
     try:
         with st.spinner("Matching recent PM2.5 and weather data..."):
@@ -959,7 +915,7 @@ with live_tab:
             st.warning("No valid future forecast values are available in the next 24 hours. Try refreshing later.")
     except Exception:
         LOGGER.exception("Open-Meteo forecast unavailable")
-        st.error("Unable to display the live forecast. Please refresh or try again later. Historical analysis remains available.")
+        st.error("Unable to display the live forecast. Please refresh or try again later. Historical model evaluation remains available.")
     st.caption("Forecasts come from Open-Meteo, not the locally evaluated machine-learning model. This educational tool is not an official air-quality alert or medical advisory.")
 
 with st.expander("Project architecture — how AirAware works"):

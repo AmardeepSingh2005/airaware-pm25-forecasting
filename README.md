@@ -20,7 +20,7 @@ PM2.5 is fine particulate matter with an aerodynamic diameter of 2.5 micrometres
 | Section | Function |
 | --- | --- |
 | Live Forecast | Current modelled PM2.5, next-24-hour mean and peak, animated estimated category, relative minimum/maximum markers, in-app alerts, timestamp, refresh and CSV export |
-| Explore PM2.5 | Fixed historical research mode and recent OpenAQ observations (7, 14, 30 or 90 days); interactive statistics, measured trends, timestamps and CSV export |
+| Explore PM2.5 | Recent OpenAQ observations (7, 14, 30 or 90 days); interactive statistics, measured trends, timestamps and CSV export |
 | Weather Analysis | Current modelled weather cards; recent measured PM2.5 matched to modelled temperature, humidity, precipitation and wind speed; Today/7/15/30/90-day filters, Pearson correlation, time-series and scatter plots, CSV export |
 | Model Evaluation | Historical chronological 80/20 holdout, MAE/RMSE, six-method comparison and Random Forest feature importance |
 | Data Quality | Recent OpenAQ hourly coverage, missing slots, largest interval, latest 15 observations, Today/7/15/30/90-day filters and refresh |
@@ -47,7 +47,7 @@ Each live view identifies its source and retrieval or observation time in IST. C
 - Approximately 77% hourly pollution coverage.
 - 1,520 usable examples in the processed forecasting dataset.
 
-Missing pollution observations are not treated as zero. The historical study dataset remains separate from the live forecast feed to preserve reproducibility.
+Missing pollution observations are not treated as zero. The historical study dataset remains separate from the live forecast feed to preserve reproducibility. It is retained in the repository for offline research and model evaluation, not displayed as a separate Explore PM2.5 mode.
 
 ## System workflow
 
@@ -59,7 +59,6 @@ flowchart TD
     C --> E[Explore PM2.5 and Data Quality]
     D --> F[Weather correlation and graphs]
     H[Fixed historical pollution and weather datasets] --> I[Offline feature engineering and chronological ML evaluation]
-    H --> E
     I --> J[Saved predictions and model evaluation report]
     K[Open-Meteo Air Quality API] --> L[Validate external next-24-hour forecast]
     L --> M[Animated category and in-app alerts]
