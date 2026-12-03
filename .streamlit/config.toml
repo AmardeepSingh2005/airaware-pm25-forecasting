@@ -1,7 +1,8 @@
+# Merge this [theme] section into .streamlit/config.toml if it already exists.
 [theme]
 base = "light"
-primaryColor = "#2463eb"
-backgroundColor = "#f7f9fc"
-secondaryBackgroundColor = "#ffffff"
-textColor = "#263445"
+primaryColor = "#087f73"
+backgroundColor = "#F1F6F5"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#163942"
 font = "sans serif"

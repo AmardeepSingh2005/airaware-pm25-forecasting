@@ -17,3 +17,7 @@ __pycache__/
 *.log
 data/raw/pm25_new_delhi_365d_resumable.csv
 data/raw/pm25_new_delhi_download_state.json
+
+# Recreated local virtual environment
+.venv_new/
+**/.venv_new/
